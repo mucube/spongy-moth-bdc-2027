@@ -1,0 +1,300 @@
+\documentclass[10pt,a4paper,twocolumn]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[margin=2cm,columnsep=0.8cm]{geometry}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{amsmath}
+\usepackage{caption}
+\usepackage{titlesec}
+\usepackage{xurl}
+\usepackage{array}
+\usepackage[hidelinks]{hyperref}
+\captionsetup{font=small,labelfont=bf}
+\titleformat{\section}{\Large\bfseries}{\thesection}{1em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{1em}{}
+\setlength{\parskip}{0pt}
+\renewcommand{\arraystretch}{1.1}
+\newcommand{\ha}{\,ha}
+
+\begin{document}
+
+\twocolumn[{
+\begin{center}
+{\large\textsc{STEM Fellowship 2026-2027 High School Big Data Challenge}}\\[1.4em]
+{\LARGE\bfseries Watching Ontario's Spongy Moth Outbreak\\[0.2em] from Space and from Phone Photos}\\[1.2em]
+{\large [Author One]$^{1,*}$, [Author Two]$^{1}$, [Author Three]$^{1}$, and [Author Four]$^{1}$}\\[0.4em]
+$^{1}$[School name], [City], [Province]\\[0.2em]
+$^{*}$Corresponding author: [email address]\\[0.8em]
+Word count: 2,880 (main text, headings and equations)
+\end{center}
+\vspace{1.2em}
+}]
+
+\section*{Abstract}
+In 2021 the invasive spongy moth (\emph{Lymantria dispar dispar}) stripped the leaves from 1.79 million hectares of Ontario forest, the largest outbreak on record. Ontario maps this damage once a year from aircraft. We asked whether free satellite images and phone photos could map outbreaks and warn of the next one. Using 1,012 Sentinel-2 image dates over eight tiles in southern Ontario (2019--2025), we flagged forest whose early-summer greenness (NDVI) fell more than 0.15 below its post-outbreak normal. Flagged area in 2021 was 5.7 times that of quiet years, and inside the aerial outlines forest was flagged 2 to 4 times as often as outside in five of eight tiles. The satellite caught only the most severe core, 8\% of the area drawn from the air. A gradient-boosted model tested on tiles it never saw reached an AUC of 0.72 against 0.56 for the simple rule, but a placebo test showed that about half its gain came from recognising forest type rather than damage. Most stripped forest grew new leaves by August (76\%), and four years later greenness was only 0.02 NDVI lower than in undamaged forest. iNaturalist sightings tracked damage closely (Spearman $\rho = 0.98$) and added 0.04--0.07 AUC to next-year forecasts over observer effort alone. Dry summers came before growth in damage ($\rho = -0.58$). In 2026, sightings per 1,000 moth photos nearly doubled, as in 2019 before the record outbreak, but the summer was wet. We expect a rise in 2027 and a larger outbreak once a dry summer returns.
+
+\section*{Keywords}
+spongy moth, invasive species, Sentinel-2, defoliation, iNaturalist, early warning
+
+\section{Introduction}
+The spongy moth, formerly called the gypsy moth \cite{esa2022}, is a European forest pest that has spread across eastern North America since the 1860s. Its caterpillars hatch in spring and eat the new leaves of oaks and many other hardwoods until early July \cite{ontario_sm}. Ontario populations boom and crash on a seven- to ten-year cycle, with past peaks in 1985, 1991, 2002 and 2008 \cite{ontario_sm}. The latest outbreak peaked in 2021 and was the largest on record \cite{ontario_sm, ontario_fhc2021}. Trees usually grow a second set of leaves in summer, but stripping costs them growth, and repeated stripping, especially with drought, can kill them \cite{davidson1999}.
+
+Outbreaks often collapse when a fungus, \emph{Entomophaga maimaiga}, and a virus spread through crowded caterpillars \cite{hajek1999, elkinton1990}. The fungus needs cool, wet weather \cite{ontario_sm, hajek1999}, so dry summers may let more caterpillars survive. A 2026 Cornell study mapped damage in the United States with Sentinel-2 and found that warm, dry summers came before heavy damage the next year \cite{scholl2026}. Satellites have tracked spongy moth damage before with MODIS \cite{spruce2011} and Landsat \cite{pasquarella2017}, but we found no study that checks open satellite maps against Ontario's own aerial survey.
+
+Ontario's survey sketches outlines of damaged forest from aircraft, once a year \cite{lio_fide}. It is the official record, but it is coarse and cannot be repeated quickly. We wanted to know if open data could fill the gaps. Our response variable was spongy moth damage: forest leaf loss seen from space, and area mapped from the air. The drivers we studied were the moth population, measured by phone photos on iNaturalist \cite{inat}, and summer weather. We asked: (1) can free Sentinel-2 images see the damage the aerial survey mapped, and can an AI model trained in some areas find it in others; (2) does stripped forest recover; (3) do iNaturalist sightings and summer weather warn of damage a year ahead; and (4) what do these signals say about 2027?
+
+\section{Materials \& Methods}
+\subsection{Data}
+Table~\ref{tab:data} lists the datasets. All are open and were read directly from their public servers. Aerial survey polygons for 2017--2026 came from Ontario's Forest Insect Damage Event layer \cite{lio_fide}, where the moth is still listed as ``gypsy moth''. We downloaded 114,022 of 114,244 polygons (0.2\% failed after repeated tries); 2026 values are preliminary. The layer's area field is empty after 2016, so we measured area from the shapes in an equal-area projection.
+
+\begin{table*}[t]
+\caption{Open datasets used. LIO: Land Information Ontario; OGL: Open Government Licence; NOAA: US National Oceanic and Atmospheric Administration.}
+\label{tab:data}
+\small
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.3cm}>{\raggedright\arraybackslash}p{2.9cm}>{\raggedright\arraybackslash}p{2.9cm}p{1.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.9cm}@{}}
+\toprule
+Dataset & Provider & Type and resolution & Years & Use & Licence\\
+\midrule
+Forest Insect Damage Event \cite{lio_fide} & Ontario Ministry of Natural Resources, via LIO & Vector polygons, sketched from aircraft & 2017--2026 & Damage area each year; labels for the satellite tests & OGL--Ontario\\
+Sentinel-2 Level-2A \cite{drusch2012, s2cogs} & ESA Copernicus, cloud-optimized copy on AWS & Raster, 10--20\,m, read at 60\,m & 2019--2025 & Leaf-loss maps, AI features & Copernicus open licence\\
+ESA WorldCover 2021 v200 \cite{zanaga2022} & ESA & Raster, 10\,m land cover & 2021 & Forest mask & CC-BY 4.0\\
+iNaturalist observations \cite{inat} & iNaturalist (API) & Points, research grade & 2012--2026 & Moth sightings; observer effort & CC licences per record\\
+GHCN-Daily \cite{menne2012} & NOAA, copy on AWS & Daily station records (69 stations) & 2008--2026 & Summer rain and heat & Open (NOAA)\\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig1_map_17TQK_2021.png}
+\caption{A 20\,km square of tile 17TQK in eastern Ontario, centred near 44.7$^\circ$N, 77.4$^\circ$W, in 2021. Colour shows how far NDVI fell below the pixel's 2023--2025 normal (forest only); the black tick marks the 0.15 threshold. Blue lines outline damage mapped from aircraft in 2021. (a) In June--July, 17\% of forest inside the outlines was flagged, against 5\% outside. (b) By August most of the forest had grown back its leaves. Contains modified Copernicus Sentinel data \cite{s2cogs}.}
+\label{fig:map}
+\end{figure*}
+
+\subsection{Satellite Leaf-Loss Maps}
+We chose eight Sentinel-2 tiles (each 110\,km square) in southern and eastern Ontario that together hold 1.62 million hectares of forest inside the 2021 outlines, 91\% of the provincial total. For each tile and year from 2019 to 2025 we listed every scene with less than 70\% cloud and read the red, near-infrared and shortwave-infrared bands at 60\,m, removing clouds and shadows with the scene classification layer. This used 1,012 image dates. We computed NDVI $= (\mathrm{NIR}-\mathrm{Red})/(\mathrm{NIR}+\mathrm{Red})$, a measure of greenness, and a moisture index (NDMI) from NIR and shortwave infrared. For each pixel we took the median over two windows: 10 June--20 July, when caterpillars have done their eating, and 1 August--10 September, after trees regrow leaves. The ``normal'' for each pixel was the median of the same window over 2023--2025, after the outbreak ended (2,539\,ha, 497\,ha and no hectares mapped). Only ESA WorldCover tree pixels were used \cite{zanaga2022}. The leaf loss of pixel $p$ in year $t$ is
+\begin{equation}
+D_p(t) = \mathrm{NDVI}_p^{\,\mathrm{normal}} - \mathrm{NDVI}_p(t),
+\end{equation}
+and a pixel was flagged as stripped when $D_p(t) > 0.15$. We fixed this threshold before seeing any comparison with the aerial survey. Flagged area per tile was scaled up by the share of forest pixels with a clear view.
+
+\subsection{Comparison with the Aerial Survey and AI Classifier}
+We rasterized the aerial polygons onto the same 60\,m grid and compared totals for each of the 56 tile-years, and the share of forest flagged inside and outside the outlines. Because the outlines are coarse (they covered 53\% of all forest in tile 17TQK in 2021), we also worked with 1.2\,km blocks (20 by 20 pixels), labelling a block ``inside'' if at least half its forest lay in that year's outline.
+
+For the AI test we trained gradient-boosted trees in scikit-learn \cite{pedregosa2011} (300 iterations, learning rate 0.05, balanced class weights) on blocks from the outbreak years 2020--2022. Features were the flagged share, the median and 90th percentile of $D_p$, the NDMI drop, August NDVI drop, summer regreening and normal NDVI. Each tile was held out in turn, so the model was always scored on a region it had never seen. We compared it with the simple rule (the flagged share alone) using the area under the ROC curve (AUC), where 0.5 is guessing. Normal NDVI partly describes forest type, and oak forest is where the moth feeds, so a model could score well by finding oak forest rather than damage. As a placebo test, we gave the same models each block's 2024 images, from a year with no outbreak, and scored them against the 2021 labels. We also trained a model with change features only.
+
+\subsection{Regrowth and Recovery}
+For pixels flagged in 2021 we compared June and August NDVI with their normal August NDVI and counted the share that came back within 0.05. For lasting effects, we took forest pixels outside the 2019 outlines and grouped them by how many of 2020--2022 they lay inside an outline (never, one year, or two or three). We compared the change in June NDVI from 2019 to 2025 between groups.
+
+\subsection{Early Warning from Sightings and Weather}
+We downloaded all 19,067 research-grade iNaturalist records of \emph{L.\ dispar} in Ontario and, as a measure of how many people were looking, the number of research-grade records of all moths and butterflies (Lepidoptera) each year. The yearly sighting rate is spongy moth records per 1,000 Lepidoptera records. For space, we split Ontario into 20\,km cells and kept the 486 cells with any damage or sightings. A cell was ``hit'' if it had at least 100\,ha of aerial damage the next year. We fitted logistic regressions with log effort, log sightings and log current damage, training on all other year pairs and testing on the one held out. For weather we averaged June--August rain and daily high temperature over 69 GHCN-Daily stations \cite{menne2012} and compared them with the change in Ontario's damaged area the next year, $\log_{10}((A_{t+1}+100)/(A_t+100))$, using Spearman correlation for 2017--2025.
+
+\subsection{2027 Outlook}
+We compared the 2025 and 2026 signals with those of 2018 and 2019, the two years before the record outbreak. We also applied the cell model, trained on 2017--2021 and checked on 2022$\rightarrow$2023, to 2026 data. Analyses used Python (pandas, rasterio, geopandas, scikit-learn).
+
+\section{Results}
+\subsection{The Outbreak in Numbers}
+Aerial damage rose from 10,852\,ha in 2017 to 570,770\,ha in 2020 and 1,787,435\,ha in 2021, then fell to 58,273\,ha in 2022 and none in 2025 (Fig.~\ref{fig:timeline}). The iNaturalist sighting rate rose and fell with it, from 7.7 per 1,000 Lepidoptera records in 2017 to 39.4 in 2021 and 4.9 in 2024 ($\rho = 0.98$ with same-year damage, 2017--2024). The summer of 2025 was the driest of 18 since 2008, with 172\,mm of rain against an average of 263\,mm. In 2026 the sighting rate rose to 12.9, nearly double 2025's 6.9, and 747\,ha of damage were mapped (preliminary).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig2_timeline.png}
+\caption{Ontario's outbreak, 2017--2026. (a) Area of spongy moth damage mapped from aircraft (log scale; 2026 preliminary). (b) iNaturalist spongy moth records per 1,000 research-grade moth and butterfly records. (c) June--August rain averaged over 69 stations; brown bars are summers under 200\,mm.}
+\label{fig:timeline}
+\end{figure}
+
+\subsection{Satellite Versus Aerial Survey}
+Leaf loss was easy to see in the worst areas (Fig.~\ref{fig:map}). Over all eight tiles the satellite flagged 132,092\,ha in 2021, 5.7 times the mean of 2024--2025 (23,069\,ha), and in three of the four most damaged tiles the 2021 peak stood 9 to 13 times above quiet years (Table~\ref{tab:tiles}). Tile-year totals rose with aerial area ($\rho = 0.42$, $n = 56$; Fig.~\ref{fig:sat}a). Inside the 2021 outlines, forest was flagged 2.2 to 4.3 times as often as outside in five tiles. In the three south-western tiles (17TNJ, 17TNH, 17TMH), where forest is broken into small woodlots, it was not. The satellite flagged only 8\% of the area mapped from the air.
+
+There were false alarms. Four tiles showed their largest flagged area in 2019, before most damage, and tile 18TUQ flagged 43,410\,ha in 2023, when no damage was mapped there. No forest tent caterpillar outlines overlapped these tiles, so that pest does not explain it.
+
+
+
+\begin{table}[t]
+\caption{Satellite and aerial survey in 2021, by tile. Flagged: forest whose June--July NDVI fell more than 0.15 below normal. Ratio: flagged share inside the aerial outlines divided by that outside. Peak: 2021 flagged area divided by the 2024--2025 mean.}
+\label{tab:tiles}
+\small
+\begin{tabular}{@{}lrrrr@{}}
+\toprule
+ & Aerial & Flagged & In/out & 2021 vs\\
+Tile & (kha) & (kha) & ratio & quiet\\
+\midrule
+18TUQ & 515.1 & 54.8 & 2.3 & 9.2\\
+17TQK & 458.2 & 39.4 & 4.3 & 13.4\\
+17TPK & 136.6 & 7.0 & 2.9 & 2.4\\
+17TNK & 128.3 & 10.0 & 2.2 & 9.3\\
+17TNJ & 120.2 & 6.0 & 0.5 & 1.9\\
+17TQL & 112.9 & 4.6 & 2.4 & 1.6\\
+17TNH & 82.9 & 6.7 & 0.4 & 3.7\\
+17TMH & 65.9 & 3.6 & 1.2 & 1.4\\
+\midrule
+All & 1,620.1 & 132.1 & -- & 5.7\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig3_satellite_vs_aerial.png}
+\caption{(a) Forest flagged by satellite against area mapped from aircraft for 56 tile-years; years with no aerial damage are drawn at ``none''. (b) How well each method picks out 1.2\,km blocks inside the 2021 aerial outlines on a tile held out of training. Open diamonds: the same AI models given 2024 images (placebo).}
+\label{fig:sat}
+\end{figure*}
+
+\subsection{AI Classifier}
+On held-out tiles, the AI model scored a mean AUC of 0.72 in 2021, against 0.56 for the simple rule, and beat it on every tile (Table~\ref{tab:ai}, Fig.~\ref{fig:sat}b). Pooled over 2020--2022 it reached 0.82 against 0.63. The single most useful feature was the NDMI drop (AUC 0.75 alone). The placebo test lowered our trust in this result: given 2024 images, the same models still scored 0.58, so roughly half of their gain over guessing came from recognising which forests get outlined, not from seeing damage. The change-only model scored 0.67 in 2021 and 0.53 in the placebo, so its skill came mostly from real leaf loss.
+
+\begin{table}[t]
+\caption{AUC for finding 1.2\,km blocks inside the 2021 aerial outlines on tiles held out of training (mean of eight tiles; 42,683 blocks, 17,227 inside). Placebo: same model given 2024 images. All: all features; Change: change features only.}
+\label{tab:ai}
+\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Method & 2021 & Placebo & Range, 2021\\
+\midrule
+Simple rule & 0.56 & -- & 0.48--0.64\\
+AI, all features & 0.72 & 0.58 & 0.65--0.85\\
+AI, change only & 0.67 & 0.53 & 0.56--0.77\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Regrowth and Recovery}
+Of the forest flagged in June 2021, 76\% had come back within 0.05 NDVI of normal by August (Fig.~\ref{fig:recovery}a). Median NDVI of flagged pixels rose from about 0.63 to 0.81, close to the normal August value of about 0.84. Tile 17TQL was the exception: only 22\% came back. Four years later, June NDVI had changed by $-0.002$ in forest never inside an outline, $-0.015$ in forest outlined once and $-0.019$ in forest outlined two or three times (Fig.~\ref{fig:recovery}b). In August the order reversed ($-0.030$, $-0.022$, $-0.017$). We found no large lasting loss of greenness at 60\,m.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{fig4_regrowth_recovery.png}
+\caption{(a) Median NDVI of forest flagged in 2021, in June--July and August, against its normal August value; the share back within 0.05 of normal is in brackets. (b) Change in June NDVI from 2019 to 2025 by how many years of 2020--2022 the forest lay inside an aerial outline.}
+\label{fig:recovery}
+\end{figure*}
+
+\subsection{Early Warning}
+Across 20\,km cells, observer effort alone predicted next year's damage with AUC 0.63--0.83 (Fig.~\ref{fig:ew}, Table~\ref{tab:ew}), because people and oak forest are both concentrated in the south. Adding sightings raised AUC by 0.04--0.07 in four of five year pairs. Adding this year's aerial damage helped more from 2019 on, but in 2018, before the survey saw much, sightings helped and damage did not. Sightings alone, divided by effort, scored 0.37--0.54, no better than guessing. Applied to 2026, the cell model gave its highest risks to cities such as Toronto (0.70), where people post the most photos.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig5_early_warning.png}
+\caption{AUC for predicting which 20\,km cells will have at least 100\,ha of damage next year, testing each year pair with a model trained on the others. Cell counts are cells hit the next year.}
+\label{fig:ew}
+\end{figure}
+
+\begin{table}[t]
+\caption{Early-warning AUC by year pair (leave one year out). Hit: cells with at least 100\,ha of damage next year.}
+\label{tab:ew}
+\small
+\begin{tabular}{@{}lrcccc@{}}
+\toprule
+Signal & & Effort & + Sight- & + Dam- & All\\
+year & Hit & only & ings & age & three\\
+\midrule
+2018 & 42 & 0.74 & 0.77 & 0.74 & 0.77\\
+2019 & 159 & 0.66 & 0.72 & 0.76 & 0.79\\
+2020 & 290 & 0.65 & 0.72 & 0.81 & 0.82\\
+2021 & 80 & 0.63 & 0.68 & 0.76 & 0.76\\
+2022 & 9 & 0.83 & 0.83 & 0.96 & 0.95\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Weather and the 2027 Signals}
+Drier summers were followed by growth in damage the next year ($\rho = -0.58$, $p = 0.10$, $n = 9$; Fig.~\ref{fig:rain}). Summer heat showed no clear link ($\rho = 0.16$, $p = 0.68$). The two driest summers of 2017--2025, in 2025 and 2019, were followed by the two largest jumps. Table~\ref{tab:signals} compares the years before the 2021 outbreak with now. The 2026 sighting rate and its jump from 2025 match 2019, but 2026 was wet: 324\,mm, tied for second-wettest since 2008.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig6_rain_vs_growth.png}
+\caption{June--August rain against the change in Ontario's damaged area the next year, 2017--2025. The dashed line marks summer 2026.}
+\label{fig:rain}
+\end{figure}
+
+\begin{table}[t]
+\caption{Signals before the 2021 outbreak and now. Rate: iNaturalist spongy moth records per 1,000 Lepidoptera records; change is from the year before. Rain and high: June--August means over 69 stations. 2026 damage preliminary.}
+\label{tab:signals}
+\small
+\begin{tabular}{@{}lccccr@{}}
+\toprule
+ & & Rate & Rain & High & Damage\\
+Year & Rate & change & (mm) & ($^\circ$C) & next yr (ha)\\
+\midrule
+2018 & 8.8 & $\times$1.1 & 242 & 26.2 & 47,339\\
+2019 & 16.4 & $\times$1.9 & 216 & 25.3 & 570,770\\
+2025 & 6.9 & $\times$1.4 & 172 & 26.2 & 747\\
+2026 & 12.9 & $\times$1.9 & 324 & 25.5 & ?\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Discussion}
+\subsection{What the Satellite Can and Cannot See}
+Free satellite images clearly saw the 2021 outbreak in the tiles where it was worst, and the map in Fig.~\ref{fig:map} shows stripped forest lining up with the aerial outlines. But the satellite and the aircraft measure different things. The aerial survey draws broad outlines that include light damage and the healthy patches between, while our rule only flagged forest that lost a lot of green. That is why the satellite area was only 8\% of the aerial area. A median over six weeks also mixes stripped days with days after regrowth. The Cornell study avoided this by looking for the drop and the second flush in each pixel's time series \cite{scholl2026}, which is a better approach than ours.
+
+Our false alarms had likely causes. Spring 2019 was cool and wet, with record flooding on the Ottawa River \cite{eccc2019}, so leaf-out may have been late and forests not fully green by mid-June. This could explain why four tiles peaked in 2019. The 18TUQ alarm in 2023 is unexplained; haze from that June's Quebec wildfire smoke is one possibility we could not test. A ``normal'' built from only three years is easily thrown off.
+
+The placebo test was the most useful thing we did for the AI part. Without it we would have reported an AUC of 0.82 and believed the model was seeing damage. It was partly learning where oak forest grows. The change-only model is the honest version: weaker, but its skill drops close to guessing when there is no outbreak, as it should.
+
+\subsection{Recovery}
+Most stripped forest grew new leaves the same summer, as foresters expect \cite{ontario_sm}. Forest outlined for two or three years was only about 0.02 NDVI less green in June 2025 than in 2019, compared with almost no change in forest never outlined. That small gap could be some tree death or thinner crowns, but NDVI at 60\,m cannot count dead trees, and the opposite pattern in August shows how noisy this is. Ground plots would be needed to measure mortality \cite{davidson1999}.
+
+\subsection{Phone Photos as a Warning System}
+iNaturalist sightings tracked the outbreak province-wide almost perfectly, so the yearly rate is a cheap, early signal. Locally they are much weaker, because photos show where people are \cite{dicecco2021}. Dividing by effort did not fix this, and the highest 2026 cell risks were in cities. Sightings did add some skill, most of all in 2018, before the aircraft saw much damage. That is exactly when an early warning matters.
+
+\subsection{Outlook for 2027}
+The signals disagree. The sighting rate in 2026 nearly doubled and reached 2019 levels, and 2027 will be six years after the 2021 peak, close to the usual seven- to ten-year spacing \cite{ontario_sm}. Against this, summer 2026 was wet, and wet summers in our data (2023 and 2024) were followed by decline, matching the fungus idea \cite{hajek1999, scholl2026}. Our best guess is that damage in 2027 will rise from 2026's 747\,ha but stay far below 2020--2021 levels, and that a dry summer in 2027 or 2028 would make a large outbreak likely the following year. The 2018--2019 pattern shows how fast this can happen: damage grew twelvefold in one year.
+
+\subsection{Limitations}
+Our eight tiles cover most of the 2021 damage but none of the north. We used 60\,m pixels to make the work fit a laptop; 10\,m pixels would show smaller patches. The aerial survey is the only ``truth'' we had, and it is coarse. The weather correlation rests on nine years and is not significant at $p < 0.05$, and averaging 69 stations hides regional differences. iNaturalist records for 2026 may still be growing as more are identified. Finally, 2016 aerial data were not used.
+
+\subsection{Implications}
+Ontario could use a simple yearly check at no cost: the iNaturalist sighting rate in autumn and the summer rain total. When both point up, as the rate did in 2019 and the drought did in 2025, egg-mass surveys and spraying plans can start a year early. Satellite maps cannot replace the aerial survey, but they can show the worst-hit forest within weeks and check places the aircraft did not fly.
+
+\section{Conclusion}
+Open data can watch an invasive pest across a province. Sentinel-2 saw the most severely stripped forest of 2021, an AI model found outbreak areas on tiles it had never seen, and a placebo test showed how much of that skill was real. Most forest regrew the same summer and showed little lasting loss. Phone photos on iNaturalist rose before and with the outbreak, and dry summers came before growth. In 2026 sightings nearly doubled, but a wet summer may slow the next outbreak. Checking these free signals every autumn could give Ontario a year's warning.
+
+\section*{Acknowledgements}
+We thank the volunteers who post observations to iNaturalist, the Ontario Ministry of Natural Resources for its forest health surveys, and the providers of Sentinel-2, ESA WorldCover and GHCN-Daily data. [Add mentor and school acknowledgements.]
+
+\small
+\begin{thebibliography}{99}
+\setlength{\itemsep}{0pt}
+
+\bibitem{esa2022} Entomological Society of America. `Spongy moth' adopted as new common name for \emph{Lymantria dispar} [press release]. 2022 Mar 2 [cited 2026 Dec 19]. Available from: \url{https://entsoc.org/spongymoth}
+
+\bibitem{ontario_sm} Government of Ontario. Spongy moth [Internet]. Toronto: Queen's Printer for Ontario [cited 2026 Dec 19]. Available from: \url{https://www.ontario.ca/page/spongy-moth}
+
+\bibitem{ontario_fhc2021} Ontario Ministry of Northern Development, Mines, Natural Resources and Forestry. Forest health conditions in Ontario, 2021. Sault Ste. Marie: Queen's Printer for Ontario; 2022. Available from: \url{https://www.ontario.ca/files/2022-07/mnrf-srb-forest-health-conditions-ontario-2021-en-2022-07-20.pdf}
+
+\bibitem{davidson1999} Davidson CB, Gottschalk KW, Johnson JE. Tree mortality following defoliation by the European gypsy moth (\emph{Lymantria dispar} L.) in the United States: a review. For Sci. 1999;45(1):74--84.
+
+\bibitem{hajek1999} Hajek AE. Pathology and epizootiology of \emph{Entomophaga maimaiga} infections in forest Lepidoptera. Microbiol Mol Biol Rev. 1999;63(4):814--35. doi:10.1128/MMBR.63.4.814-835.1999
+
+\bibitem{elkinton1990} Elkinton JS, Liebhold AM. Population dynamics of gypsy moth in North America. Annu Rev Entomol. 1990;35:571--96. doi:10.1146/annurev.en.35.010190.003035
+
+\bibitem{scholl2026} Scholl C, Goodale C, Xu X. Lagged climatic drivers of spongy moth (\emph{Lymantria dispar dispar}) outbreaks revealed by satellite-based defoliation mapping. For Ecol Manage. 2026:123854. doi:10.1016/j.foreco.2026.123854
+
+\bibitem{spruce2011} Spruce JP, Sader S, Ryan RE, Smoot J, Kuper P, Ross K, et al. Assessment of MODIS NDVI time series data products for detecting forest defoliation by gypsy moth outbreaks. Remote Sens Environ. 2011;115(2):427--37. doi:10.1016/j.rse.2010.09.013
+
+\bibitem{pasquarella2017} Pasquarella VJ, Bradley BA, Woodcock CE. Near-real-time monitoring of insect defoliation using Landsat time series. Forests. 2017;8(8):275. doi:10.3390/f8080275
+
+\bibitem{lio_fide} Ontario Ministry of Natural Resources. Forest Insect Damage Event [dataset]. Land Information Ontario; 2026 [cited 2026 Dec 19]. Available from: \url{https://geohub.lio.gov.on.ca}
+
+\bibitem{inat} iNaturalist. iNaturalist API v1 [Internet]. 2026 [cited 2026 Dec 19]. Available from: \url{https://api.inaturalist.org/v1/docs/}
+
+\bibitem{drusch2012} Drusch M, Del Bello U, Carlier S, Colin O, Fernandez V, Gascon F, et al. Sentinel-2: ESA's optical high-resolution mission for GMES operational services. Remote Sens Environ. 2012;120:25--36. doi:10.1016/j.rse.2011.11.026
+
+\bibitem{s2cogs} Element 84, Sinergise. Sentinel-2 Cloud-Optimized GeoTIFFs [dataset]. Registry of Open Data on AWS [cited 2026 Dec 19]. Available from: \url{https://registry.opendata.aws/sentinel-2-l2a-cogs/}
+
+\bibitem{zanaga2022} Zanaga D, Van De Kerchove R, Daems D, De Keersmaecker W, Brockmann C, Kirches G, et al. ESA WorldCover 10 m 2021 v200 [dataset]. Zenodo; 2022. doi:10.5281/zenodo.7254221
+
+\bibitem{menne2012} Menne MJ, Durre I, Vose RS, Gleason BE, Houston TG. An overview of the Global Historical Climatology Network-Daily database. J Atmos Ocean Technol. 2012;29(7):897--910. doi:10.1175/JTECH-D-11-00103.1
+
+\bibitem{pedregosa2011} Pedregosa F, Varoquaux G, Gramfort A, Michel V, Thirion B, Grisel O, et al. Scikit-learn: machine learning in Python. J Mach Learn Res. 2011;12:2825--30.
+
+\bibitem{dicecco2021} Di Cecco GJ, Barve V, Belitz MW, Stucky BJ, Guralnick RP, Hurlbert AH. Observing the observers: how participants contribute data to iNaturalist and implications for biodiversity science. BioScience. 2021;71(11):1179--88. doi:10.1093/biosci/biab093
+
+\bibitem{eccc2019} Environment and Climate Change Canada. Canada's top 10 weather stories of 2019 [Internet]. Ottawa: Government of Canada; 2019 [cited 2026 Dec 19]. Available from: \url{https://www.canada.ca/en/environment-climate-change/services/top-ten-weather-stories/2019.html}
+
+\end{thebibliography}
+
+\end{document}
